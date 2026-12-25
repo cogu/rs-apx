@@ -8,10 +8,19 @@
 #![forbid(unsafe_code)]
 
 pub mod error;
+pub mod model;
+pub mod parser;
 pub mod value;
+pub mod writer;
 
 pub use error::{ApxError, ErrorCode, Result};
+pub use model::{
+    Computation, DataElement, DataSignature, DataType, Limits, Node, NodeBuilder, Port,
+    PortAttributes, RationalScaling, TypeAttributes, TypeRef, ValueTable,
+};
+pub use parser::{AttributeParser, NodeParser, SignatureParser};
 pub use value::Value;
+pub use writer::Writer;
 
 /// Direction of an APX port on a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

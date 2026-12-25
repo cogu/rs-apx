@@ -139,33 +139,33 @@ Set up the library crate structure, core enums, error types, and the `Value` var
 
 ---
 
-# Phase 1 — Semantic IDL Model, Parsers & Writer (`v0.1.0-alpha.2`)
+# Phase 1 — Semantic IDL Model, Parsers & Writer (`v0.1.0-alpha.2`) (Completed)
 
 Build the isolated APX IDL v1.3 semantic model, hand-written parsers (zero regex dependencies), node finalizer, and canonical IDL text writer.
 
-* [ ] **Semantic IDL Model (`src/model.rs`)**:
+* [x] **Semantic IDL Model (`src/model.rs`)**:
   * Define `DataElement` (name, `TypeCode`, optional `(lower_limit, upper_limit)` using `i64`/`u64` or typed `Limits` enum, `array_len: Option<u32>`, `is_dynamic_array: bool`, child `elements: Vec<DataElement>`, `type_ref`).
   * Define `Computation` enum (`ValueTable { lower_limit, upper_limit, values }`, `RationalScaling { lower_limit, upper_limit, offset, numerator, denominator, unit }`), `TypeAttributes`, and `PortAttributes` (`init_value: Option<Value>`, `is_parameter: bool`, `queue_length: u32`).
   * Define `DataSignature`, `DataType`, `Port`, and `Node` (including a lightweight programmatic builder API analogous to `apx.base.Node` in `py-apx`).
   * Implement `Node::finalize(sort: bool)`: resolve `T[index]` and `T["ScopedName"]` type references (detecting missing or cyclic references), expand `effective_element` (rejecting unsupported array-of-array), derive and validate typed `proper_init_value` from parsed initializers (including Latin-1 / UTF-8 string validation and dynamic array `{}` rules), and optionally sort types/ports by name.
-* [ ] **Scanner & Lexical Helpers (`src/parser/base.rs`)**:
+* [x] **Scanner & Lexical Helpers (`src/parser/base.rs`)**:
   * Implement a lightweight byte/char cursor over `&str` with line/column tracking.
   * Enforce APX IDL v1.3 input rules: reject embedded NUL (`\0`) bytes, strip `#` comments outside quoted strings, support `\n` and `\r\n`.
   * Validate flat `Name` (`[A-Za-z0-9_-]+`) vs hierarchical `ScopedName` (`/` or `.` separated non-empty `Name` segments, rejecting leading/trailing/consecutive separators).
   * Parse decimal integers, negative integers, `0x...` hex integers, floating-point numbers (for `RS` offsets), and RFC-8259 JSON `StringLiteral`s (including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX`, and UTF-16 surrogate pairs, rejecting unescaped control chars `U+0000..=U+001F` and `U+007F`).
-* [ ] **Data Signature Parser (`src/parser/signature.rs`)**:
+* [x] **Data Signature Parser (`src/parser/signature.rs`)**:
   * Parse all APX IDL v1.3 primitives (`c`, `C`, `s`, `S`, `l`, `L`, `q`, `Q`, `a`, `A`, `b`, `B`; recognize `u`/`U` as reserved/unsupported).
   * Parse optional `(lower, upper)` limits (validating bounds against underlying type range and `lower <= upper`).
   * Parse fixed `[N]` and dynamic `[N*]` array lengths.
   * Parse type references `T[index]` and `T["ScopedName"]` with optional array suffix (`T[0][8]`, `T["Foo"][8*]`).
   * Parse recursive record definitions `{"Field1"S"Field2"{...}}` and arrays/dynamic arrays of records (`{...}[N]`, `{...}[N*]`), rejecting empty records `{}`.
-* [ ] **Attribute Parser (`src/parser/attribute.rs`)**:
+* [x] **Attribute Parser (`src/parser/attribute.rs`)**:
   * Parse type attributes: `VT(...)` (0-indexed, custom offset, range mapping, and comma-separated multiple `VT`s) and `RS(lower, upper, offset, num, den, "unit")` (rejecting `denominator == 0`).
   * Parse port attributes in any order: `=init` (integers, hex, strings, nested `{...}` record/array initializers, empty `{}`), `P` (parameter), and `Q[n]` (queue length).
-* [ ] **Document / Node Parser (`src/parser/node.rs`)**:
+* [x] **Document / Node Parser (`src/parser/node.rs`)**:
   * Parse `APX/1.3` header (and detect `APX/1.2` with a clear `VersionError`), single `N"..."` declaration, `T"..."` declarations, and `R"..."`/`P"..."` port declarations with optional `:` attributes (rejecting trailing `:` with no attributes and duplicate type/port names).
   * Provide `NodeParser::parse_str(&str) -> Result<Node>` and `NodeParser::parse_reader<R: Read>(R) -> Result<Node>`.
-* [ ] **APX IDL Text Writer (`src/writer.rs`)**:
+* [x] **APX IDL Text Writer (`src/writer.rs`)**:
   * Serialize a finalized or unfinalized `Node` back to canonical `APX/1.3` text (including JSON-escaped string literals, limits, dynamic arrays, records, `VT`/`RS`, and port attributes).
   * Verify round-trip parity (`parse -> write -> parse`) and port parser test cases from `c-apx` (`testsuite_signature_parser.c`, `testsuite_attribute_parser.c`, `testsuite_parser.c`) and `py-apx`.
 * [ ] *(Optional)* **APX/1.2 Upgrade Helper (`src/parser/upgrade.rs`)**:

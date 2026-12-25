@@ -18,3 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Variant Data Representation (`apx::value`)**:
   * Compact 32-byte `Value` enum (`None`, `Bool`, `Int(i64)`, `UInt(u64)`, `String`, `Bytes`, `Array`, `Record(BTreeMap<String, Value>)`) for APX VM v2.1 serialization and client APIs.
   * Cross-sign integer `PartialEq`/`Eq`, `Value::record`/`Value::array` constructors, `as_*` accessors, range-checked `to_*` converters, and `From`/`TryFrom` conversions.
+* **Semantic IDL Model (`apx::model`)**:
+  * APX IDL v1.3 model types (`Node`, `DataType`, `Port`, `DataElement`, `DataSignature`, `Limits`, `TypeRef`, `PortAttributes`, `TypeAttributes`, `Computation`, `ValueTable`, `RationalScaling`) and fluent `NodeBuilder`.
+  * `Node::finalize()` resolving `T[index]` and `T["ScopedName"]` references with cycle detection, effective element expansion, typed initial value derivation (including Latin-1/UTF-8 string validation), and canonical sorting with resolved index remapping.
+* **APX IDL v1.3 Parsers & Writer (`apx::parser`, `apx::writer`)**:
+  * Hand-written `Cursor`-based lexical helpers (`Name`/`ScopedName` validation, quote-aware comment/colon splitting, RFC-8259 JSON string literals with UTF-16 surrogate pairs, decimal/hex integers, floats).
+  * `SignatureParser`, `AttributeParser`, and `NodeParser` supporting the full APX IDL v1.3 grammar.
+  * Canonical `APX/1.3` text `Writer` supporting named (`T["..."]`) and compact (`T[index]`) output with JSON string escaping and lossless round-tripping.
