@@ -2,7 +2,7 @@
 name = "rs-apx"
 version = "0.1.0"
 edition = "2024"
-description = "Zero-dependency Rust client implementation of APX (AUTOSAR Port eXchange)"
+description = "Rust client implementation of APX (AUTOSAR Port eXchange)"
 license = "MIT"
 readme = "README.md"
 

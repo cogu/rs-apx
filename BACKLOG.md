@@ -120,18 +120,18 @@ Define a single `#[derive(Debug, Clone, PartialEq, Eq)] pub enum ApxError` imple
 
 ---
 
-# Phase 0 — Crate Setup, Core Types & Variant System (`v0.1.0-alpha.1`)
+# Phase 0 — Crate Setup, Core Types & Variant System (`v0.1.0-alpha.1`) (Completed)
 
 Set up the library crate structure, core enums, error types, and the `Value` variant representation.
 
 * [x] **Library Crate Setup**:
   * Convert `rs-apx` into a library crate (`[lib] name = "apx"` in `Cargo.toml`, matching `import apx` in `py-apx`) with `src/lib.rs` and `#![forbid(unsafe_code)]`, removing the placeholder `src/main.rs`.
   * Verify `cargo test`, `cargo clippy --all-targets -- -D warnings`, and `cargo fmt --check` pass cleanly on the skeleton.
-* [ ] **Core Enums & Error Type (`src/error.rs`, `src/lib.rs`)**:
+* [x] **Core Enums & Error Type (`src/error.rs`, `src/lib.rs`)**:
   * Define `PortType` (`Require`, `Provide`), `SizeType` (`UInt8`, `UInt16`, `UInt32`), and `TypeCode` (`UInt8`, `UInt16`, `UInt32`, `UInt64`, `Int8`, `Int16`, `Int32`, `Int64`, `Char`, `Char8`, `Char16`, `Char32`, `Bool`, `Byte`, `Record`, `TypeRefId`, `TypeRefName`, `TypeRefResolved`).
   * Implement `ApxError` covering parse errors (with optional line/column context), value/range/length errors, VM/program errors, buffer boundary errors, RemoteFile protocol errors, NACK errors (`code`, `node_name`), and I/O errors.
   * Implement `ApxError::wire_code() -> u32` and `ApxError::from_wire_code(u32)` matching [RemoteFile v1.1 Error Codes](https://apx.readthedocs.io/en/latest/specifications/protocols/remotefile1_1.html).
-* [ ] **Variant Data Representation (`src/value.rs`)**:
+* [x] **Variant Data Representation (`src/value.rs`)**:
   * Implement `enum Value` (`None`, `Bool(bool)`, `Int(i64)`, `UInt(u64)`, `String(String)`, `Bytes(Vec<u8>)`, `Array(Vec<Value>)`, `Record(BTreeMap<String, Value>)`).
   * Implement custom `PartialEq` handling cross-sign equality for non-negative integers (`Int(n) == UInt(n)` when `n >= 0`).
   * Implement `From<...>` constructors and `TryFrom<Value>` / typed helper methods (`as_u8`..`as_u64`, `as_i8`..`as_i64`, `as_bool`, `as_str`, `as_bytes`, `as_array`, `as_record`, `get_field`).
