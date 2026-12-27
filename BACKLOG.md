@@ -173,27 +173,27 @@ Build the isolated APX IDL v1.3 semantic model, hand-written parsers (zero regex
 
 ---
 
-# Phase 2 — Binary Serializer & Deserializer (`v0.1.0-alpha.3`)
+# Phase 2 — Binary Serializer & Deserializer (`v0.1.0-alpha.3`) (Completed)
 
 Implement the isolated binary serialization/deserialization engine conforming to [APX Data Serialization Rules](https://apx.readthedocs.io/en/latest/specifications/vm/serialization_rules.html).
 
-* [ ] **Buffer Primitives with Deterministic Slot Padding**:
+* [x] **Buffer Primitives with Deterministic Slot Padding**:
   * `WriteBuffer<'a>` wrapping `&'a mut [u8]` with `write_pos`, `padded_write_pos: Option<usize>`, `prepare_for_buffer_write()`, and bounds-checked writes.
   * `ReadBuffer<'a>` wrapping `&'a [u8]` with `read_pos`, `padded_read_pos: Option<usize>`, `prepare_for_buffer_read()`, and bounds-checked reads.
-* [ ] **Binary Serializer (`src/vm/serializer.rs`)**:
+* [x] **Binary Serializer (`src/vm/serializer.rs`)**:
   * Implement stack-based `Serializer` / `SerializerState` supporting nested records and arrays of records without unsafe code or self-referential pointers (using a `Vec<SerializerState>` frame stack).
   * Pack all unsigned/signed scalars (`UINT8`..`UINT64`, `INT8`..`INT64`) in little-endian byte order using Rust's `to_le_bytes()`.
   * Pack `BOOL` (`0x00` / `0x01`) and `BYTE` (scalar, fixed `B[N]`, dynamic `B[N*]`).
   * Pack `CHAR` (Latin-1 `<= 0xFF` check) and `CHAR8` (UTF-8 byte length check): fixed strings zero-padded to capacity `N`; dynamic strings with 1/2/4-byte LE length prefix and `padded_next` slot advancement.
   * Pack fixed arrays (`T[N]`), dynamic arrays (`T[N*]` with 1/2/4-byte LE length prefix and `padded_next`), records (`record_select`, `record_end`), nested records, and fixed/dynamic arrays of records (`array_next`).
   * Implement `check_value_in_range` for scalar and array limits (supporting signed `i64` and unsigned `u64` bounds).
-* [ ] **Binary Deserializer (`src/vm/deserializer.rs`)**:
+* [x] **Binary Deserializer (`src/vm/deserializer.rs`)**:
   * Implement stack-based `Deserializer` / `DeserializerState` producing `Value`.
   * Unpack all unsigned/signed scalars in little-endian byte order (`from_le_bytes()`), `BOOL` (`0x00` -> `false`, non-zero -> `true`), and `BYTE` -> `Value::Bytes`.
   * Unpack `CHAR` (Latin-1 byte -> `char`) and `CHAR8` (`std::str::from_utf8` validation -> `ValueLength`/`ValueConversion` error on invalid UTF-8), stripping trailing NUL padding on fixed-length strings and honoring `padded_next` on dynamic strings.
   * Unpack fixed/dynamic arrays, records (`BTreeMap<String, Value>`), nested records, and fixed/dynamic arrays of records (`array_next`).
   * Implement post-unpack `check_value_range` for scalars and arrays.
-* [ ] **Wire-Compatibility Unit Tests**:
+* [x] **Wire-Compatibility Unit Tests**:
   * Port test suites from `c-apx` (`testsuite_vm_serializer.c`, `testsuite_vm_deserializer.c`) and `py-apx` covering all primitive types, edge values, strings, dynamic slot padding (`padded_next`), nested records, arrays of records, and error paths.
 
 ---

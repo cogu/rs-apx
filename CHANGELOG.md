@@ -25,3 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * Hand-written `Cursor`-based lexical helpers (`Name`/`ScopedName` validation, quote-aware comment/colon splitting, RFC-8259 JSON string literals with UTF-16 surrogate pairs, decimal/hex integers, floats).
   * `SignatureParser`, `AttributeParser`, and `NodeParser` supporting the full APX IDL v1.3 grammar.
   * Canonical `APX/1.3` text `Writer` supporting named (`T["..."]`) and compact (`T[index]`) output with JSON string escaping and lossless round-tripping.
+* **Binary Serializer & Deserializer (`apx::vm::serializer`, `apx::vm::deserializer`)**:
+  * `WriteBuffer` and `ReadBuffer` with deterministic `padded_next` slot advancement for dynamic arrays and dynamic strings.
+  * Stack-based `Serializer` (borrowing `&Value` without cloning) and `Deserializer` supporting all signed/unsigned little-endian integers, `BOOL`, `BYTE`, Latin-1 (`a`) and UTF-8 (`A`) fixed/dynamic strings, fixed/dynamic arrays, nested records, arrays of records (`array_next`), and signed/unsigned range limit checks.

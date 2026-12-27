@@ -11,6 +11,7 @@ pub mod error;
 pub mod model;
 pub mod parser;
 pub mod value;
+pub mod vm;
 pub mod writer;
 
 pub use error::{ApxError, ErrorCode, Result};
