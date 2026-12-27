@@ -198,23 +198,23 @@ Implement the isolated binary serialization/deserialization engine conforming to
 
 ---
 
-# Phase 3 — APX VM v2.1 Compiler & Virtual Machine (`v0.1.0-alpha.4`)
+# Phase 3 — APX VM v2.1 Compiler & Virtual Machine (`v0.1.0-alpha.4`) (Completed)
 
 Implement bytecode program encoding/decoding, the IDL-to-bytecode compiler, and the VM execution loop per [APX VM v2.1](https://apx.readthedocs.io/en/latest/specifications/vm/vm2_1.html).
 
-* [ ] **Program Header & Instruction Codec (`src/vm/program.rs`)**:
+* [x] **Program Header & Instruction Codec (`src/vm/program.rs`)**:
   * Define `ProgramType` (`Pack`, `Unpack`), `ProgramHeader` (`major`, `minor`, `program_type`, `max_data_size`, `is_dynamic`, `is_queued`, optional `element_size`/`queue_size_type`), `OpCode` (`Pack=0`, `Unpack=1`, `DataSize=2`, `DataCtrl=3`, `FlowCtrl=4`), and `Variant` constants.
   * Implement `ProgramEncoder` (base header `0x32 0x31`, flags byte, 1/2/4-byte LE `max_data_size`, queued `DATA_SIZE` extension, instruction headers, array lengths, null-terminated ASCII field names, LE limit pairs).
   * Implement `ProgramDecoder` (safe slice cursor, header validation, instruction decoding, and saved mark stack for `ARRAY_NEXT` loops in nested arrays of records).
-* [ ] **Bytecode Compiler (`src/vm/compiler.rs`)**:
+* [x] **Bytecode Compiler (`src/vm/compiler.rs`)**:
   * Compile finalized `Port` / `DataElement` trees into `Vec<u8>` PACK and UNPACK programs.
   * Emit `LIMIT_CHECK_*` **before** `PACK` instructions and **after** `UNPACK` instructions per VM v2.1 rules.
   * Compute exact static `max_data_size` (including dynamic length prefixes and queued port headers) and set `DYNAMIC_DATA` / `QUEUED_DATA` header flags accurately.
-* [ ] **Virtual Machine (`src/vm/machine.rs`)**:
+* [x] **Virtual Machine (`src/vm/machine.rs`)**:
   * Implement `VirtualMachine` combining `ProgramDecoder`, `Serializer`, and `Deserializer`.
   * Provide `pack(&mut self, program: &[u8], value: &Value, out: &mut [u8]) -> Result<usize>` and `unpack(&mut self, program: &[u8], input: &[u8]) -> Result<Value>`.
   * Verify `ARRAY_NEXT` loop jumping for fixed and dynamic arrays of records (including nested records containing dynamic arrays).
-* [ ] **Cross-Implementation Verification**:
+* [x] **Cross-Implementation Verification**:
   * Port `testsuite_compiler_pack.c`, `testsuite_compiler_unpack.c`, `testsuite_vm_pack.c`, and `testsuite_vm_unpack.c` test vectors from `c-apx` and verify byte-for-byte identical bytecode and packed payloads against `py-apx`.
 
 ---

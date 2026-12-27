@@ -28,3 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **Binary Serializer & Deserializer (`apx::vm::serializer`, `apx::vm::deserializer`)**:
   * `WriteBuffer` and `ReadBuffer` with deterministic `padded_next` slot advancement for dynamic arrays and dynamic strings.
   * Stack-based `Serializer` (borrowing `&Value` without cloning) and `Deserializer` supporting all signed/unsigned little-endian integers, `BOOL`, `BYTE`, Latin-1 (`a`) and UTF-8 (`A`) fixed/dynamic strings, fixed/dynamic arrays, nested records, arrays of records (`array_next`), and signed/unsigned range limit checks.
+* **APX VM v2.1 Compiler & Virtual Machine (`apx::vm::program`, `apx::vm::compiler`, `apx::vm::machine`)**:
+  * `ProgramEncoder` and `ProgramDecoder` for VM v2.1 variable-length program headers (including queued port `DATA_SIZE` extensions), instruction codecs, and nested loop marks.
+  * Bytecode `Compiler` compiling finalized `Port` and `DataElement` trees into `PACK` and `UNPACK` programs with pre-pack / post-unpack `LIMIT_CHECK_*` ordering.
+  * Stateless `VirtualMachine` execution engine (`inspect_header`, `pack`, `unpack`) supporting full `RefProvider` type matrices, dynamic arrays of records (including empty dynamic record arrays), and range enforcement.
