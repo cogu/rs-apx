@@ -264,23 +264,23 @@ Bind compiled APX nodes and VM programs to RemoteFile virtual files.
 
 ---
 
-# Phase 6 — Transport Layer & High-Level `Client` API (`v0.1.0`)
+# Phase 6 — Transport Layer & High-Level `Client` API (`v0.1.0`) (Completed)
 
 Deliver the complete, ergonomic, thread-safe Rust APX client with TCP/UNIX transports and live `apx-server` interoperability.
 
-* [ ] **Transport Abstraction & In-Memory Test Transport (`src/transport/mod.rs`, `test_connection.rs`)**:
+* [x] **Transport Abstraction & In-Memory Test Transport (`src/transport/mod.rs`, `test_connection.rs`)**:
   * Define a minimal `Transport` / `Connection` trait (`send`, `close`, `is_connected`, event hooks or channel bridge).
   * Implement `TestConnection` (in-memory paired byte pipes) to test the full `Client <-> FileManager <-> NodeManager` pipeline deterministically without opening real sockets.
-* [ ] **Pure-`std` Socket Transports (`src/transport/socket.rs`)**:
+* [x] **Pure-`std` Socket Transports (`src/transport/socket.rs`)**:
   * Implement `ReconnectConfig` (`enabled`, `interval: Duration`, `max_delay: Option<Duration>`, `max_attempts: Option<u32>`).
   * Implement `TcpConnection` (`std::net::TcpStream` with `connect_timeout` and `TCP_NODELAY`) and `UnixConnection` (`#[cfg(unix)] std::os::unix::net::UnixStream`).
   * Use `try_clone()` reader + `mpsc`-backed writer threads with `Shutdown::Both` for clean, zero-dependency teardown and optional auto-reconnect loop.
-* [ ] **High-Level `Client` API (`src/client.rs`)**:
+* [x] **High-Level `Client` API (`src/client.rs`)**:
   * Lifecycle: `Client::new()`, `Client::builder()`, `attach_node(...)`, `create_node(apx_text)`, `connect_tcp(addr)`, `connect_unix(path)`, `connect(transport)`, `disconnect()`, `wait_connected(timeout)`, plus automatic disconnect in `impl Drop for Client`.
   * Data access: `write(port, impl Into<Value>) -> Result<()>`, `read(port) -> Result<Value>`, `read_as<T: TryFrom<Value>>(port) -> Result<T>` (supporting lookup by port name or integer `PortId`).
   * O(1) port-ID callbacks: `on_port(port, closure)`, `on_data(closure)`, `on_port_count(port, closure)`, `on_connected(closure)`, `on_disconnected(closure)`, `on_error(closure)` — always invoked **outside** internal mutex locks.
   * Port connectivity queries: `get_port_count(port)`, `is_port_connected(port)`, `wait_for_port(port, timeout)`.
-* [ ] **Examples & Live `apx-server` Integration Tests**:
+* [x] **Examples & Live `apx-server` Integration Tests**:
   * Add `examples/simple_client.rs` (matching `py-apx/examples/simple_client.py` and `c-apx`'s `SimpleClient`).
   * Add integration tests under `tests/` verifying full client-to-client signal exchange (scalars, strings, byte blobs, dynamic arrays, nested records, `.cin`/`.cout` counts, reconnect recovery) against both an in-process mock server and `c-apx`'s `apx-server` binary over TCP and UNIX sockets.
 

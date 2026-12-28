@@ -40,3 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `O(log n)` `BytePortMap` for packed `.out`/`.in` byte-offset and range-to-port-ID lookup.
   * Thread-safe `NodeData` owning `.apx`, `.out`, `.in`, `.cout`, and `.cin` buffers with VM pack/unpack and `u16` LE connection-count diffing/reset.
   * `PortInstance`, `NodeInstance`, and `NodeManager` compiling ports, initializing buffers, publishing local files, auto-opening remote `.in`/`.cout`/`.cin` files, and producing structured `NodeEvent` updates.
+* **Transports & High-Level `Client` (`apx::transport`, `apx::client`)**:
+  * `Transport` trait, `ReconnectConfig`, deterministic in-memory `TestConnection`, and `std`-based `TcpConnection` / `UnixConnection` (`try_clone()` reader/writer threads with `Shutdown::Both` teardown and backoff auto-reconnect).
+  * Thread-safe `Client` (disconnect-on-drop) and cloneable `ClientHandle` with `read`/`read_as`/`write`, `wait_connected`, `wait_for_port`, and deadlock-free O(1) port-ID callbacks (`on_port`, `on_port_count`, `on_data`, `on_connected`, `on_disconnected`, `on_error`).
+  * Runnable `examples/simple_client.rs` and live `tests/apx_server_interop.rs` integration tests verified against `apx-server` over TCP and UNIX domain sockets (including reconnect recovery).

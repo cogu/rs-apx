@@ -7,22 +7,27 @@
 
 #![forbid(unsafe_code)]
 
+pub mod client;
 pub mod error;
 pub mod model;
 pub mod numheader;
 pub mod parser;
 pub mod remotefile;
 pub mod runtime;
+pub mod transport;
 pub mod value;
 pub mod vm;
 pub mod writer;
 
+pub use client::{Client, ClientHandle};
 pub use error::{ApxError, ErrorCode, Result};
 pub use model::{
     Computation, DataElement, DataSignature, DataType, Limits, Node, NodeBuilder, Port,
     PortAttributes, RationalScaling, TypeAttributes, TypeRef, ValueTable,
 };
+pub use numheader::NumHeaderFormat;
 pub use parser::{AttributeParser, NodeParser, SignatureParser};
+pub use transport::ReconnectConfig;
 pub use value::Value;
 pub use writer::Writer;
 
