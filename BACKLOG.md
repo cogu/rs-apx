@@ -219,20 +219,20 @@ Implement bytecode program encoding/decoding, the IDL-to-bytecode compiler, and 
 
 ---
 
-# Phase 4 — NumHeader Framing & RemoteFile v1.1 Protocol (`v0.1.0-alpha.5`)
+# Phase 4 — NumHeader Framing & RemoteFile v1.1 Protocol (`v0.1.0-alpha.5`) (Completed)
 
 Implement the transport-agnostic framing and virtual memory synchronization layer per [NumHeader](https://apx.readthedocs.io/en/latest/specifications/protocols/numheader.html) and [RemoteFile v1.1](https://apx.readthedocs.io/en/latest/specifications/protocols/remotefile1_1.html).
 
-* [ ] **NumHeader Framing (`src/numheader.rs`)**:
+* [x] **NumHeader Framing (`src/numheader.rs`)**:
   * Implement `NumHeaderFormat` (`Short16` / `Long32`).
   * Implement `encode_numheader16` / `decode_numheader16` (including the long-form range extension `32,768..=32,895`).
   * Implement `encode_numheader32` / `decode_numheader32` (`0..=2,147,483,647`).
   * Return a clean `Incomplete` indicator when a streaming buffer has not yet received enough bytes for the header or full payload.
-* [ ] **RemoteFile v1.1 Wire Codecs (`src/remotefile/protocol.rs`)**:
-  * Implement `Greeting` (`RMFP/1.1\n`, `Message-Size: 16|32`, optional `Connection-Type`, enforcing <= 127 byte limit).
+* [x] **RemoteFile v1.1 Wire Codecs (`src/remotefile/protocol.rs`)**:
+  * Implement `Greeting` (`RMFP/1.1\n`, `Message-Size: 16|32` / legacy `NumHeader-Format` alias, enforcing <= 127 byte limit).
   * Implement `AddressHeader` encoding/decoding (2-byte low form `0..=16,383`, 4-byte high form `16,384..=0x3FFFFFFF`, `HIGH_BIT`, `MORE_BIT`).
   * Implement `FileInfo` (`address`, `size`, `file_type`, `digest_type`, `digest_data`, `name`) and control command codecs (`Ack`, `Nack`, `PublishFile`/`FileInfo`, `RevokeFile`, `OpenFile`, `CloseFile`, `AcceptHeader`, `HeartbeatRequest`/`Response`, `PingRequest`/`Response`).
-* [ ] **Virtual File Layer & `FileManager` (`src/remotefile/file.rs`, `file_map.rs`, `file_manager.rs`)**:
+* [x] **Virtual File Layer & `FileManager` (`src/remotefile/file.rs`, `file_map.rs`, `file_manager.rs`)**:
   * Implement `File` metadata & open/closed state (`.apx`, `.out`, `.in`, `.cout`, `.cin` APX file types).
   * Implement `FileMap` managing the 1GB local (`0x00000000..=0x3FFFFBFF`) and remote (`0x00000000..=0x3FFFFFFF`) address spaces with automatic address allocation (64KB-aligned or packed per `c-apx`/`py-apx` convention) and `O(log n)` address-range lookup via `BTreeMap`.
   * Implement decoupled `FileManager` state machine:
@@ -290,9 +290,10 @@ Deliver the complete, ergonomic, thread-safe Rust APX client with TCP/UNIX trans
 
 Features intentionally deferred from `v0.1.0` to keep the initial release focused and strictly zero-dependency (matching the scope of `py-apx` `v0.5.0`):
 
+* [ ] **APX IDL v1.3 Spec Follow-Up (`true` / `false` Boolean Initializers)**:
+  * Revisit `AttributeParser`, `Node::finalize`, and `Writer` to support `=true` / `=false` boolean initializers added to APX IDL v1.3.
 * [ ] **Monitor & Log Viewer Backbone (for Downstream Rust GUI Apps)**:
   * Enable separate graphical Rust viewer crates (e.g., `egui`, `iced`, `slint`) to use `apx` as their zero-dependency network/protocol backbone while keeping GUI dependencies completely outside `rs-apx`.
-  * **`Connection-Type: Monitor` / `Event` Support**: Negotiate monitor and event-stream client roles in the `RMFP/1.1` greeting header.
   * **`FileStream` Protocol Support**: Implement block-preserving stream files (`FileType = 5`), buffer/window negotiation (`RMF_CMD_STREAM_OPEN` / `RMF_CMD_STREAM_OPEN_RSP`), cumulative credit-based flow control (`RMF_CMD_STREAM_WINDOW_UPDATE`), and stream reset (`RMF_CMD_STREAM_ABORT`) per [RemoteFile v1.1](https://apx.readthedocs.io/en/latest/specifications/protocols/remotefile1_1.html).
   * **Log & Monitor Event Decoders**: Decode server monitoring/logging stream payloads (e.g., `.apxlog` and connection/node/port lifecycle events) into strongly-typed Rust event enums suitable for forwarding over `std::sync::mpsc` channels into a GUI render loop.
 * [ ] **Queued Ports (`Q[n]` / `QUEUED_DATA`)**:

@@ -32,3 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `ProgramEncoder` and `ProgramDecoder` for VM v2.1 variable-length program headers (including queued port `DATA_SIZE` extensions), instruction codecs, and nested loop marks.
   * Bytecode `Compiler` compiling finalized `Port` and `DataElement` trees into `PACK` and `UNPACK` programs with pre-pack / post-unpack `LIMIT_CHECK_*` ordering.
   * Stateless `VirtualMachine` execution engine (`inspect_header`, `pack`, `unpack`) supporting full `RefProvider` type matrices, dynamic arrays of records (including empty dynamic record arrays), and range enforcement.
+* **NumHeader Framing & RemoteFile v1.1 Protocol (`apx::numheader`, `apx::remotefile`)**:
+  * `NumHeaderFormat`, `encode16`/`decode16` (including `32,768..=32,895` range extension), and `encode32`/`decode32` streaming frame codecs.
+  * `RMFP/1.1` wire codecs (`Greeting` with `Message-Size` / `NumHeader-Format`, 2/4-byte `AddressHeader`, `FileInfo`, and all core control commands including `AcceptHeader`, `Nack`, `PublishFile`, `RevokeFile`, `OpenFile`, `CloseFile`, `Heartbeat`, and `Ping`).
+  * `File`, region-aligned `BTreeMap`-backed `FileMap`, and Sans-I/O `FileManager` state machine with chunked fragmentation, `MORE_BIT` reassembly, normative Control/Data Area enforcement, and structured `FileManagerEvent` output.
