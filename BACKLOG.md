@@ -290,23 +290,23 @@ Deliver the complete, ergonomic, thread-safe Rust APX client with TCP/UNIX trans
 
 Features intentionally deferred from `v0.1.0` to keep the initial release focused and strictly zero-dependency (matching the scope of `py-apx` `v0.5.0`):
 
-* [ ] **APX IDL v1.3 Spec Follow-Up (`true` / `false` Boolean Initializers)**:
+* [x] **APX IDL v1.3 Spec Follow-Up (`true` / `false` Boolean Initializers)**:
   * Revisit `AttributeParser`, `Node::finalize`, and `Writer` to support `=true` / `=false` boolean initializers added to APX IDL v1.3.
-* [ ] **Monitor & Log Viewer Backbone (for Downstream Rust GUI Apps)**:
+* [x] **Monitor & Log Viewer Backbone (for Downstream Rust GUI Apps)**:
   * Enable separate graphical Rust viewer crates (e.g., `egui`, `iced`, `slint`) to use `apx` as their zero-dependency network/protocol backbone while keeping GUI dependencies completely outside `rs-apx`.
   * **`FileStream` Protocol Support**: Implement block-preserving stream files (`FileType = 5`), buffer/window negotiation (`RMF_CMD_STREAM_OPEN` / `RMF_CMD_STREAM_OPEN_RSP`), cumulative credit-based flow control (`RMF_CMD_STREAM_WINDOW_UPDATE`), and stream reset (`RMF_CMD_STREAM_ABORT`) per [RemoteFile v1.1](https://apx.readthedocs.io/en/latest/specifications/protocols/remotefile1_1.html).
-  * **Log & Monitor Event Decoders**: Decode server monitoring/logging stream payloads (e.g., `.apxlog` and connection/node/port lifecycle events) into strongly-typed Rust event enums suitable for forwarding over `std::sync::mpsc` channels into a GUI render loop.
-* [ ] **Queued Ports (`Q[n]` / `QUEUED_DATA`)**:
-  * Full runtime queue push/pop/flush support over `.out`/`.in` buffers matching `QUEUED_DATA` VM headers.
-* [ ] **Strongly-Typed User Struct Traits (`ToApxValue` / `FromApxValue`)**:
-  * Zero-dependency traits allowing users to map custom Rust `struct`s directly to/from `Value` (or directly via `Serializer`/`Deserializer`).
+  * **Log & Monitor Event Decoders**: Decode server monitoring/logging stream payloads (`apx.diag.v1.*`, `server.log`, and `.apxlog` v1.0 containers) into strongly-typed Rust event enums suitable for forwarding over `std::sync::mpsc` channels into a GUI render loop.
+* [x] **Queued Ports (`Q[n]` / `QUEUED_DATA`)**:
+  * Full runtime queue push/pop/clear/read support over `.out`/`.in` buffers matching `QUEUED_DATA` VM headers.
+* [x] **Strongly-Typed User Struct Traits (`ToApxValue` / `FromApxValue`)**:
+  * Zero-dependency traits (`ToApxValue`, `FromApxValue`, `RecordBuilder`, `RecordReader`, `RawBytes`) allowing users to map custom Rust `struct`s directly to/from `Value` and `Client::write_typed` / `Client::read_typed`.
 * [ ] **Optional RemoteFile v1.1 Protocol Extensions** *(pure-Rust or opt-in Cargo features to keep default build zero-dep)*:
-  * SHA-256 digests (`DigestType = 2`, ~100 lines of pure Rust).
-  * Zlib-compressed `.apx` definitions (`RMF_CMD_PUBLISH_COMPRESSED_FILE`).
-  * ECDSA P-256 signed definitions (`RMF_CMD_PUBLISH_SIGNED_FILE`).
-  * TLS transport support.
-* [ ] **CLI Utilities (`src/bin/` or workspace tools)**:
-  * Port lightweight APX inspection/formatting CLI tools (`apx-size`, `apx-normalize`, `apx-upgrade`) inspired by `py-apx/util/`.
+  * [x] SHA-256 digests (`DigestType = 2`, pure-Rust FIPS 180-4 in `src/sha256.rs` + `FileInfo::with_sha256`).
+  * [ ] Zlib-compressed `.apx` definitions (`RMF_CMD_PUBLISH_COMPRESSED_FILE`).
+  * [ ] ECDSA P-256 signed definitions (`RMF_CMD_PUBLISH_SIGNED_FILE`).
+  * [ ] TLS transport support.
+* [x] **CLI Utilities (`src/bin/`)**:
+  * Lightweight APX inspection and transformation CLI tools (`apx-size`, `apx-transform`) inspired by `py-apx/util/`.
 
 ---
 

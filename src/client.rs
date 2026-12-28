@@ -18,7 +18,7 @@ use crate::transport::UnixConnection;
 use crate::transport::{
     DEFAULT_CONNECT_TIMEOUT, ReconnectConfig, TcpConnection, Transport, TransportEvent,
 };
-use crate::value::Value;
+use crate::value::{FromApxValue, ToApxValue, Value};
 
 type PortValueCb = Arc<dyn Fn(&Value) + Send + Sync>;
 type PortCountCb = Arc<dyn Fn(u16) + Send + Sync>;
@@ -215,6 +215,66 @@ impl ClientInner {
             (tx_frames, transport.clone())
         };
         send_frames(transport.as_ref(), tx_frames)
+    }
+
+    fn push_queued(&self, node_name: Option<&str>, port_name: &str, value: &Value) -> Result<()> {
+        let (tx_frames, transport) = {
+            let mut st = self.lock_protocol();
+            let resolved_node = Self::resolve_single_node_name(&st, node_name)?;
+            let ProtocolState {
+                file_manager,
+                node_manager,
+                transport,
+                ..
+            } = &mut *st;
+            let node = node_manager
+                .find_node(&resolved_node)
+                .ok_or(ApxError::Code(ErrorCode::NodeMissing))?;
+            node.push_queued_port(port_name, value, Some(file_manager))?;
+            let tx_frames = file_manager.drain_outgoing();
+            (tx_frames, transport.clone())
+        };
+        send_frames(transport.as_ref(), tx_frames)
+    }
+
+    fn clear_queue(&self, node_name: Option<&str>, port_name: &str) -> Result<()> {
+        let (tx_frames, transport) = {
+            let mut st = self.lock_protocol();
+            let resolved_node = Self::resolve_single_node_name(&st, node_name)?;
+            let ProtocolState {
+                file_manager,
+                node_manager,
+                transport,
+                ..
+            } = &mut *st;
+            let node = node_manager
+                .find_node(&resolved_node)
+                .ok_or(ApxError::Code(ErrorCode::NodeMissing))?;
+            node.clear_queued_port(port_name, Some(file_manager))?;
+            let tx_frames = file_manager.drain_outgoing();
+            (tx_frames, transport.clone())
+        };
+        send_frames(transport.as_ref(), tx_frames)
+    }
+
+    fn read_queued(&self, node_name: Option<&str>, port_name: &str) -> Result<Vec<Value>> {
+        let st = self.lock_protocol();
+        let resolved_node = Self::resolve_single_node_name(&st, node_name)?;
+        let node = st
+            .node_manager
+            .find_node(&resolved_node)
+            .ok_or(ApxError::Code(ErrorCode::NodeMissing))?;
+        node.read_queued_port(port_name)
+    }
+
+    fn pop_queued(&self, node_name: Option<&str>, port_name: &str) -> Result<Option<Value>> {
+        let st = self.lock_protocol();
+        let resolved_node = Self::resolve_single_node_name(&st, node_name)?;
+        let node = st
+            .node_manager
+            .find_node(&resolved_node)
+            .ok_or(ApxError::Code(ErrorCode::NodeMissing))?;
+        node.pop_queued_port(port_name)
     }
 
     fn get_port_count(&self, node_name: Option<&str>, port_name: &str) -> Result<u16> {
@@ -556,10 +616,43 @@ impl ClientHandle {
         T::try_from(self.read(port_name)?)
     }
 
+    /// Reads a port value and decodes it via [`FromApxValue`] (supports custom user structs).
+    pub fn read_typed<T: FromApxValue>(&self, port_name: &str) -> Result<T> {
+        let val = self.read(port_name)?;
+        T::from_apx_value(&val)
+    }
+
     /// Packs and writes `value` to a provide port on the sole attached node.
     pub fn write(&self, port_name: &str, value: impl Into<Value>) -> Result<()> {
         let val = value.into();
         self.inner.write(None, port_name, &val)
+    }
+
+    /// Converts `value` via [`ToApxValue`] and writes it to a provide port on the sole node.
+    pub fn write_typed<T: ToApxValue>(&self, port_name: &str, value: &T) -> Result<()> {
+        let val = value.to_apx_value();
+        self.inner.write(None, port_name, &val)
+    }
+
+    /// Appends one element to a queued provide port (`Q[n]`) on the sole attached node.
+    pub fn push_queued(&self, port_name: &str, value: impl Into<Value>) -> Result<()> {
+        let val = value.into();
+        self.inner.push_queued(None, port_name, &val)
+    }
+
+    /// Clears a queued provide port (`Q[n]`) on the sole attached node.
+    pub fn clear_queue(&self, port_name: &str) -> Result<()> {
+        self.inner.clear_queue(None, port_name)
+    }
+
+    /// Reads all queued elements from a queued port (`Q[n]`) on the sole attached node.
+    pub fn read_queued(&self, port_name: &str) -> Result<Vec<Value>> {
+        self.inner.read_queued(None, port_name)
+    }
+
+    /// Pops the oldest (FIFO) element from a queued port (`Q[n]`) on the sole attached node.
+    pub fn pop_queued(&self, port_name: &str) -> Result<Option<Value>> {
+        self.inner.pop_queued(None, port_name)
     }
 
     /// Packs and writes `value` to a provide port on a specific named node.
@@ -746,10 +839,43 @@ impl Client {
         T::try_from(self.read(port_name)?)
     }
 
+    /// Reads a port value and decodes it via [`FromApxValue`] (supports custom user structs).
+    pub fn read_typed<T: FromApxValue>(&self, port_name: &str) -> Result<T> {
+        let val = self.read(port_name)?;
+        T::from_apx_value(&val)
+    }
+
     /// Packs and writes `value` to a provide port on the sole attached node.
     pub fn write(&self, port_name: &str, value: impl Into<Value>) -> Result<()> {
         let val = value.into();
         self.inner.write(None, port_name, &val)
+    }
+
+    /// Converts `value` via [`ToApxValue`] and writes it to a provide port on the sole node.
+    pub fn write_typed<T: ToApxValue>(&self, port_name: &str, value: &T) -> Result<()> {
+        let val = value.to_apx_value();
+        self.inner.write(None, port_name, &val)
+    }
+
+    /// Appends one element to a queued provide port (`Q[n]`) on the sole attached node.
+    pub fn push_queued(&self, port_name: &str, value: impl Into<Value>) -> Result<()> {
+        let val = value.into();
+        self.inner.push_queued(None, port_name, &val)
+    }
+
+    /// Clears a queued provide port (`Q[n]`) on the sole attached node.
+    pub fn clear_queue(&self, port_name: &str) -> Result<()> {
+        self.inner.clear_queue(None, port_name)
+    }
+
+    /// Reads all queued elements from a queued port (`Q[n]`) on the sole attached node.
+    pub fn read_queued(&self, port_name: &str) -> Result<Vec<Value>> {
+        self.inner.read_queued(None, port_name)
+    }
+
+    /// Pops the oldest (FIFO) element from a queued port (`Q[n]`) on the sole attached node.
+    pub fn pop_queued(&self, port_name: &str) -> Result<Option<Value>> {
+        self.inner.pop_queued(None, port_name)
     }
 
     /// Packs and writes `value` to a provide port on a specific named node.
@@ -1014,5 +1140,125 @@ R"VehicleSpeed"S:=0
         // Callback transmitted updated IsVehicleMoving = 1 over .out
         let (_hdr, out_bytes) = conn.pop_next_message().unwrap();
         assert_eq!(out_bytes, vec![1]);
+    }
+
+    #[test]
+    fn queued_ports_and_typed_user_structs_work_end_to_end() {
+        use crate::value::{FromApxValue, RecordBuilder, RecordReader, ToApxValue};
+
+        #[derive(Debug, PartialEq)]
+        struct DiagSample {
+            code: u16,
+            active: bool,
+            payload: Vec<u8>,
+        }
+
+        impl ToApxValue for DiagSample {
+            fn to_apx_value(&self) -> Value {
+                RecordBuilder::new()
+                    .field("Code", self.code)
+                    .field("Active", self.active)
+                    .bytes("Payload", self.payload.clone())
+                    .build()
+            }
+        }
+
+        impl FromApxValue for DiagSample {
+            fn from_apx_value(value: &Value) -> Result<Self> {
+                let r = RecordReader::new(value)?;
+                Ok(Self {
+                    code: r.field("Code")?,
+                    active: r.field("Active")?,
+                    payload: r.bytes("Payload")?,
+                })
+            }
+        }
+
+        let def = r#"APX/1.3
+N"QueuedDemo"
+P"Sample"{"Code"S"Active"b"Payload"B[4*]}:={0, false, {}}
+P"EventOut"S:=0, Q[3]
+R"EventIn"S:=0, Q[3]
+"#;
+
+        let client = Client::new();
+        client.create_node(def).unwrap();
+
+        // Typed struct write/read
+        let sample = DiagSample {
+            code: 512,
+            active: true,
+            payload: vec![0xDE, 0xAD, 0xBE],
+        };
+        client.write_typed("Sample", &sample).unwrap();
+        assert_eq!(client.read_typed::<DiagSample>("Sample").unwrap(), sample);
+
+        // Queued provide port push, overflow check, pop, and clear
+        assert!(client.read_queued("EventOut").unwrap().is_empty());
+        client.push_queued("EventOut", 10u16).unwrap();
+        client.push_queued("EventOut", 20u16).unwrap();
+        client.push_queued("EventOut", 30u16).unwrap();
+        assert_eq!(
+            client
+                .push_queued("EventOut", 40u16)
+                .unwrap_err()
+                .error_code(),
+            Some(ErrorCode::QueueFull)
+        );
+        assert_eq!(
+            client.read_queued("EventOut").unwrap(),
+            vec![Value::from(10u16), Value::from(20u16), Value::from(30u16)]
+        );
+        assert_eq!(
+            client.pop_queued("EventOut").unwrap(),
+            Some(Value::from(10u16))
+        );
+        assert_eq!(
+            client.read_queued("EventOut").unwrap(),
+            vec![Value::from(20u16), Value::from(30u16)]
+        );
+        client.clear_queue("EventOut").unwrap();
+        assert!(client.read_queued("EventOut").unwrap().is_empty());
+        assert_eq!(client.pop_queued("EventOut").unwrap(), None);
+
+        // Queued require port receiving wire bytes via TestConnection (count=2, [100, 200])
+        let conn = TestConnection::shared(NumHeaderFormat::Bits32);
+        client
+            .connect(Arc::clone(&conn) as Arc<dyn Transport>)
+            .unwrap();
+        let _ = conn.pop_sent_greeting().unwrap();
+        conn.receive_command(&Command::AcceptHeader { connection_id: 1 })
+            .unwrap();
+        let _ = conn.pop_next_command().unwrap(); // .apx
+        let _ = conn.pop_next_command().unwrap(); // .out
+
+        // Queue port size: 1 (u8 len) + 3 * 2 (u16) = 7 bytes
+        let in_info = FileInfo::new("QueuedDemo.in", 7)
+            .unwrap()
+            .with_address(0)
+            .unwrap();
+        conn.receive_command(&Command::PublishFile(in_info))
+            .unwrap();
+        let _ = conn.pop_next_command().unwrap(); // OpenFile
+
+        let mut wire = [0u8; 7];
+        wire[0] = 2; // 2 items queued
+        wire[1..3].copy_from_slice(&100u16.to_le_bytes());
+        wire[3..5].copy_from_slice(&200u16.to_le_bytes());
+        conn.receive_data(0, &wire).unwrap();
+
+        assert_eq!(
+            client.read_queued("EventIn").unwrap(),
+            vec![Value::from(100u16), Value::from(200u16)]
+        );
+        assert_eq!(
+            client.pop_queued("EventIn").unwrap(),
+            Some(Value::from(100u16))
+        );
+        assert_eq!(
+            client.pop_queued("EventIn").unwrap(),
+            Some(Value::from(200u16))
+        );
+        assert_eq!(client.pop_queued("EventIn").unwrap(), None);
     }
 }

@@ -295,6 +295,10 @@ pub enum CmdType {
     OpenFile = 10,
     CloseFile = 11,
     AcceptHeader = 20,
+    StreamOpen = 24,
+    StreamOpenResponse = 25,
+    StreamWindowUpdate = 26,
+    StreamAbort = 27,
 }
 
 impl CmdType {
@@ -311,6 +315,10 @@ impl CmdType {
             10 => Some(Self::OpenFile),
             11 => Some(Self::CloseFile),
             20 => Some(Self::AcceptHeader),
+            24 => Some(Self::StreamOpen),
+            25 => Some(Self::StreamOpenResponse),
+            26 => Some(Self::StreamWindowUpdate),
+            27 => Some(Self::StreamAbort),
             _ => None,
         }
     }
@@ -353,6 +361,20 @@ impl FileInfo {
     /// Sets the [`FileType`].
     pub const fn with_file_type(mut self, file_type: FileType) -> Self {
         self.file_type = file_type;
+        self
+    }
+
+    /// Computes and attaches a SHA-256 digest (`DigestType::Sha256`) over `data`.
+    pub fn with_sha256(mut self, data: &[u8]) -> Self {
+        self.digest_type = DigestType::Sha256;
+        self.digest_data = crate::sha256::sha256(data);
+        self
+    }
+
+    /// Attaches a precomputed 32-byte SHA-256 digest (`DigestType::Sha256`).
+    pub const fn with_sha256_digest(mut self, digest: [u8; SHA256_SIZE]) -> Self {
+        self.digest_type = DigestType::Sha256;
+        self.digest_data = digest;
         self
     }
 
@@ -410,6 +432,27 @@ pub enum Command {
         address: u32,
         timestamp_sec: u32,
         timestamp_msec: u32,
+    },
+    StreamOpen {
+        address: u32,
+        max_block_size: u32,
+        window_blocks: u16,
+        flags: u16,
+    },
+    StreamOpenResponse {
+        address: u32,
+        status: u32,
+        block_size: u32,
+        window_blocks: u16,
+        flags: u16,
+    },
+    StreamWindowUpdate {
+        address: u32,
+        consumed_block_count: u64,
+    },
+    StreamAbort {
+        address: u32,
+        status: u32,
     },
 }
 
@@ -491,6 +534,71 @@ pub fn encode_command(cmd: &Command) -> Result<Vec<u8>> {
             out.extend_from_slice(&address.to_le_bytes());
             out.extend_from_slice(&timestamp_sec.to_le_bytes());
             out.extend_from_slice(&timestamp_msec.to_le_bytes());
+        }
+        Command::StreamOpen {
+            address,
+            max_block_size,
+            window_blocks,
+            flags,
+        } => {
+            validate_file_address(*address)?;
+            if *max_block_size == 0 || *window_blocks == 0 || *flags != 0 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidArgument,
+                    "StreamOpen requires max_block_size > 0, window_blocks > 0, and flags == 0",
+                ));
+            }
+            out.reserve(16);
+            out.extend_from_slice(&(CmdType::StreamOpen as u32).to_le_bytes());
+            out.extend_from_slice(&address.to_le_bytes());
+            out.extend_from_slice(&max_block_size.to_le_bytes());
+            out.extend_from_slice(&window_blocks.to_le_bytes());
+            out.extend_from_slice(&flags.to_le_bytes());
+        }
+        Command::StreamOpenResponse {
+            address,
+            status,
+            block_size,
+            window_blocks,
+            flags,
+        } => {
+            validate_file_address(*address)?;
+            if *flags != 0 || (*status == 0 && (*block_size == 0 || *window_blocks == 0)) {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidArgument,
+                    "StreamOpenResponse requires flags == 0 and positive block_size/window_blocks on success",
+                ));
+            }
+            out.reserve(20);
+            out.extend_from_slice(&(CmdType::StreamOpenResponse as u32).to_le_bytes());
+            out.extend_from_slice(&address.to_le_bytes());
+            out.extend_from_slice(&status.to_le_bytes());
+            out.extend_from_slice(&block_size.to_le_bytes());
+            out.extend_from_slice(&window_blocks.to_le_bytes());
+            out.extend_from_slice(&flags.to_le_bytes());
+        }
+        Command::StreamWindowUpdate {
+            address,
+            consumed_block_count,
+        } => {
+            validate_file_address(*address)?;
+            out.reserve(16);
+            out.extend_from_slice(&(CmdType::StreamWindowUpdate as u32).to_le_bytes());
+            out.extend_from_slice(&address.to_le_bytes());
+            out.extend_from_slice(&consumed_block_count.to_le_bytes());
+        }
+        Command::StreamAbort { address, status } => {
+            validate_file_address(*address)?;
+            if *status == 0 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidArgument,
+                    "StreamAbort requires a non-zero status code",
+                ));
+            }
+            out.reserve(12);
+            out.extend_from_slice(&(CmdType::StreamAbort as u32).to_le_bytes());
+            out.extend_from_slice(&address.to_le_bytes());
+            out.extend_from_slice(&status.to_le_bytes());
         }
     }
     Ok(out)
@@ -633,6 +741,91 @@ pub fn decode_command(data: &[u8]) -> Result<Command> {
             info.validate()?;
             Ok(Command::PublishFile(info))
         }
+        CmdType::StreamOpen => {
+            if data.len() != 16 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    format!("StreamOpen must be 16 bytes (got {})", data.len()),
+                ));
+            }
+            let address = read_u32_le(data, 4);
+            let max_block_size = read_u32_le(data, 8);
+            let window_blocks = read_u16_le(data, 12);
+            let flags = read_u16_le(data, 14);
+            validate_file_address(address)?;
+            if max_block_size == 0 || window_blocks == 0 || flags != 0 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    "invalid StreamOpen parameters",
+                ));
+            }
+            Ok(Command::StreamOpen {
+                address,
+                max_block_size,
+                window_blocks,
+                flags,
+            })
+        }
+        CmdType::StreamOpenResponse => {
+            if data.len() != 20 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    format!("StreamOpenResponse must be 20 bytes (got {})", data.len()),
+                ));
+            }
+            let address = read_u32_le(data, 4);
+            let status = read_u32_le(data, 8);
+            let block_size = read_u32_le(data, 12);
+            let window_blocks = read_u16_le(data, 16);
+            let flags = read_u16_le(data, 18);
+            validate_file_address(address)?;
+            if flags != 0 || (status == 0 && (block_size == 0 || window_blocks == 0)) {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    "invalid StreamOpenResponse parameters",
+                ));
+            }
+            Ok(Command::StreamOpenResponse {
+                address,
+                status,
+                block_size,
+                window_blocks,
+                flags,
+            })
+        }
+        CmdType::StreamWindowUpdate => {
+            if data.len() != 16 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    format!("StreamWindowUpdate must be 16 bytes (got {})", data.len()),
+                ));
+            }
+            let address = read_u32_le(data, 4);
+            let consumed_block_count = read_u64_le(data, 8);
+            validate_file_address(address)?;
+            Ok(Command::StreamWindowUpdate {
+                address,
+                consumed_block_count,
+            })
+        }
+        CmdType::StreamAbort => {
+            if data.len() != 12 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    format!("StreamAbort must be 12 bytes (got {})", data.len()),
+                ));
+            }
+            let address = read_u32_le(data, 4);
+            let status = read_u32_le(data, 8);
+            validate_file_address(address)?;
+            if status == 0 {
+                return Err(ApxError::protocol(
+                    ErrorCode::InvalidMsg,
+                    "StreamAbort status must be non-zero",
+                ));
+            }
+            Ok(Command::StreamAbort { address, status })
+        }
     }
 }
 
@@ -691,6 +884,19 @@ fn read_u32_le(buf: &[u8], offset: usize) -> u32 {
         buf[offset + 1],
         buf[offset + 2],
         buf[offset + 3],
+    ])
+}
+
+fn read_u64_le(buf: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes([
+        buf[offset],
+        buf[offset + 1],
+        buf[offset + 2],
+        buf[offset + 3],
+        buf[offset + 4],
+        buf[offset + 5],
+        buf[offset + 6],
+        buf[offset + 7],
     ])
 }
 
@@ -827,6 +1033,27 @@ mod tests {
                 timestamp_sec: 100,
                 timestamp_msec: 250,
             },
+            Command::StreamOpen {
+                address: 0x2000_0000,
+                max_block_size: 4096,
+                window_blocks: 16,
+                flags: 0,
+            },
+            Command::StreamOpenResponse {
+                address: 0x2000_0000,
+                status: 0,
+                block_size: 2048,
+                window_blocks: 16,
+                flags: 0,
+            },
+            Command::StreamWindowUpdate {
+                address: 0x2000_0000,
+                consumed_block_count: 1024,
+            },
+            Command::StreamAbort {
+                address: 0x2000_0000,
+                status: ErrorCode::MsgTooLarge as u32,
+            },
         ];
 
         for cmd in cmds {
@@ -834,5 +1061,14 @@ mod tests {
             let decoded = decode_command(&encoded).unwrap();
             assert_eq!(decoded, cmd);
         }
+
+        // Verify FileInfo::with_sha256 round-trip
+        let hashed = FileInfo::new("Hashed.apx", 3)
+            .unwrap()
+            .with_address(0x0400_0000)
+            .unwrap()
+            .with_sha256(b"abc");
+        let enc = encode_command(&Command::PublishFile(hashed.clone())).unwrap();
+        assert_eq!(decode_command(&enc).unwrap(), Command::PublishFile(hashed));
     }
 }

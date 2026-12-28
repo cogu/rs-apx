@@ -153,6 +153,11 @@ impl NodeManager {
                 }
                 FileManagerEvent::Connected { .. }
                 | FileManagerEvent::LocalFileClosed { .. }
+                | FileManagerEvent::RemoteStreamOpened { .. }
+                | FileManagerEvent::RemoteStreamBlock { .. }
+                | FileManagerEvent::LocalStreamOpened { .. }
+                | FileManagerEvent::LocalStreamWindowUpdated { .. }
+                | FileManagerEvent::StreamAborted { .. }
                 | FileManagerEvent::Nack { .. }
                 | FileManagerEvent::ProtocolError(_) => {}
             }

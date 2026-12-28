@@ -517,6 +517,278 @@ impl TryFrom<Value> for BTreeMap<String, Value> {
     }
 }
 
+/// Wrapper for raw byte-array payloads (`B[N]` / `B[N*]`) when implementing
+/// [`ToApxValue`] and [`FromApxValue`], distinguishing [`Value::Bytes`] from
+/// generic integer arrays (`Vec<u8>` -> [`Value::Array`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct RawBytes(pub Vec<u8>);
+
+impl From<Vec<u8>> for RawBytes {
+    fn from(value: Vec<u8>) -> Self {
+        Self(value)
+    }
+}
+
+impl From<RawBytes> for Vec<u8> {
+    fn from(value: RawBytes) -> Self {
+        value.0
+    }
+}
+
+/// Converts a strongly-typed Rust value or user `struct` into an APX [`Value`].
+///
+/// # Examples
+///
+/// ```
+/// use apx::value::{FromApxValue, RecordBuilder, RecordReader, ToApxValue};
+/// use apx::Result;
+///
+/// #[derive(Debug, PartialEq)]
+/// struct Point {
+///     x: i16,
+///     y: i16,
+/// }
+///
+/// impl ToApxValue for Point {
+///     fn to_apx_value(&self) -> apx::Value {
+///         RecordBuilder::new()
+///             .field("X", self.x)
+///             .field("Y", self.y)
+///             .build()
+///     }
+/// }
+///
+/// impl FromApxValue for Point {
+///     fn from_apx_value(value: &apx::Value) -> Result<Self> {
+///         let r = RecordReader::new(value)?;
+///         Ok(Self {
+///             x: r.field("X")?,
+///             y: r.field("Y")?,
+///         })
+///     }
+/// }
+///
+/// let p = Point { x: -10, y: 42 };
+/// let encoded = p.to_apx_value();
+/// assert_eq!(Point::from_apx_value(&encoded).unwrap(), p);
+/// ```
+pub trait ToApxValue {
+    /// Converts `&self` into an owned APX [`Value`].
+    fn to_apx_value(&self) -> Value;
+}
+
+/// Converts an APX [`Value`] into a strongly-typed Rust value or user `struct`.
+pub trait FromApxValue: Sized {
+    /// Extracts `Self` from `value`, returning a typed [`ApxError`] on mismatch.
+    fn from_apx_value(value: &Value) -> Result<Self>;
+}
+
+impl ToApxValue for Value {
+    fn to_apx_value(&self) -> Value {
+        self.clone()
+    }
+}
+
+impl FromApxValue for Value {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        Ok(value.clone())
+    }
+}
+
+impl ToApxValue for bool {
+    fn to_apx_value(&self) -> Value {
+        Value::Bool(*self)
+    }
+}
+
+impl FromApxValue for bool {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        bool::try_from(value)
+    }
+}
+
+macro_rules! impl_apx_int_traits {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl ToApxValue for $ty {
+                fn to_apx_value(&self) -> Value {
+                    Value::from(*self)
+                }
+            }
+
+            impl FromApxValue for $ty {
+                fn from_apx_value(value: &Value) -> Result<Self> {
+                    <$ty>::try_from(value)
+                }
+            }
+        )+
+    };
+}
+
+impl_apx_int_traits!(i8, i16, i32, i64, u8, u16, u32, u64);
+
+impl ToApxValue for String {
+    fn to_apx_value(&self) -> Value {
+        Value::String(self.clone())
+    }
+}
+
+impl ToApxValue for &str {
+    fn to_apx_value(&self) -> Value {
+        Value::String((*self).to_owned())
+    }
+}
+
+impl FromApxValue for String {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        match value {
+            Value::String(s) => Ok(s.clone()),
+            other => Err(ApxError::ValueType {
+                expected: "string",
+                actual: other.type_name(),
+            }),
+        }
+    }
+}
+
+impl ToApxValue for RawBytes {
+    fn to_apx_value(&self) -> Value {
+        Value::Bytes(self.0.clone())
+    }
+}
+
+impl FromApxValue for RawBytes {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        match value {
+            Value::Bytes(b) => Ok(Self(b.clone())),
+            other => Err(ApxError::ValueType {
+                expected: "bytes",
+                actual: other.type_name(),
+            }),
+        }
+    }
+}
+
+impl<const N: usize> ToApxValue for [u8; N] {
+    fn to_apx_value(&self) -> Value {
+        Value::Bytes(self.to_vec())
+    }
+}
+
+impl<const N: usize> FromApxValue for [u8; N] {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        let bytes = value.as_bytes().ok_or_else(|| ApxError::ValueType {
+            expected: "bytes",
+            actual: value.type_name(),
+        })?;
+        bytes.try_into().map_err(|_| ApxError::ValueLength {
+            expected: N,
+            actual: bytes.len(),
+        })
+    }
+}
+
+impl<T: ToApxValue> ToApxValue for Vec<T> {
+    fn to_apx_value(&self) -> Value {
+        Value::Array(self.iter().map(ToApxValue::to_apx_value).collect())
+    }
+}
+
+impl<T: FromApxValue> FromApxValue for Vec<T> {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        let items = value.as_array().ok_or_else(|| ApxError::ValueType {
+            expected: "array",
+            actual: value.type_name(),
+        })?;
+        items.iter().map(T::from_apx_value).collect()
+    }
+}
+
+impl<T: ToApxValue> ToApxValue for BTreeMap<String, T> {
+    fn to_apx_value(&self) -> Value {
+        Value::Record(
+            self.iter()
+                .map(|(k, v)| (k.clone(), v.to_apx_value()))
+                .collect(),
+        )
+    }
+}
+
+impl<T: FromApxValue> FromApxValue for BTreeMap<String, T> {
+    fn from_apx_value(value: &Value) -> Result<Self> {
+        let map = value.as_record().ok_or_else(|| ApxError::ValueType {
+            expected: "record",
+            actual: value.type_name(),
+        })?;
+        map.iter()
+            .map(|(k, v)| Ok((k.clone(), T::from_apx_value(v)?)))
+            .collect()
+    }
+}
+
+/// Fluent builder for constructing [`Value::Record`] instances inside [`ToApxValue`].
+#[derive(Debug, Default)]
+pub struct RecordBuilder {
+    fields: BTreeMap<String, Value>,
+}
+
+impl RecordBuilder {
+    /// Creates an empty [`RecordBuilder`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Inserts a named field converted via [`ToApxValue`].
+    pub fn field<T: ToApxValue>(mut self, name: impl Into<String>, value: T) -> Self {
+        self.fields.insert(name.into(), value.to_apx_value());
+        self
+    }
+
+    /// Inserts a named raw byte-blob field (`Value::Bytes`).
+    pub fn bytes(mut self, name: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
+        self.fields.insert(name.into(), Value::Bytes(bytes.into()));
+        self
+    }
+
+    /// Consumes this builder and returns the completed [`Value::Record`].
+    pub fn build(self) -> Value {
+        Value::Record(self.fields)
+    }
+}
+
+/// Typed field extractor over a [`Value::Record`] for implementing [`FromApxValue`].
+#[derive(Debug, Clone, Copy)]
+pub struct RecordReader<'a> {
+    fields: &'a BTreeMap<String, Value>,
+}
+
+impl<'a> RecordReader<'a> {
+    /// Wraps `value` if it is a [`Value::Record`], returning `ValueType` otherwise.
+    pub fn new(value: &'a Value) -> Result<Self> {
+        let fields = value.as_record().ok_or_else(|| ApxError::ValueType {
+            expected: "record",
+            actual: value.type_name(),
+        })?;
+        Ok(Self { fields })
+    }
+
+    /// Reads and converts a required field via [`FromApxValue`].
+    pub fn field<T: FromApxValue>(&self, name: &str) -> Result<T> {
+        let raw = self.fields.get(name).ok_or_else(|| {
+            ApxError::protocol(
+                crate::error::ErrorCode::NotFound,
+                format!("missing record field '{name}'"),
+            )
+        })?;
+        T::from_apx_value(raw)
+    }
+
+    /// Reads a required raw byte-blob field (`Value::Bytes`).
+    pub fn bytes(&self, name: &str) -> Result<Vec<u8>> {
+        self.field::<RawBytes>(name).map(|b| b.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

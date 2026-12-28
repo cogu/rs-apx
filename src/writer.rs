@@ -296,7 +296,7 @@ fn format_port_attributes(attrs: &PortAttributes) -> Result<String> {
 
 fn format_init_value(out: &mut String, val: &Value) -> Result<()> {
     match val {
-        Value::Bool(b) => out.push(if *b { '1' } else { '0' }),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Int(v) => write!(out, "{v}").expect("writing to String cannot fail"),
         Value::UInt(v) => write!(out, "{v}").expect("writing to String cannot fail"),
         Value::String(s) => out.push_str(&format_json_string(s)),
@@ -468,5 +468,53 @@ R"ConsumerAck"L:=0
 
         let written = Writer::new().write_str(&node).unwrap();
         assert_eq!(parser.parse_str(&written).unwrap(), node);
+    }
+
+    #[test]
+    fn round_trips_boolean_literals_and_rejects_bool_on_non_bool_ports() {
+        let doc = r#"APX/1.3
+N"BoolNode"
+P"FlagFalse"b:=false
+P"FlagTrue"b:=true
+P"FlagArray"b[2]:={false, true}
+P"RecFlag"{"Active"b"Count"C}:={true, 5}
+"#;
+        let parser = NodeParser::new();
+        let node = parser.parse_str(doc).unwrap();
+        assert_eq!(
+            node.find_port("FlagFalse").unwrap().proper_init_value,
+            Some(Value::Bool(false))
+        );
+        assert_eq!(
+            node.find_port("FlagTrue").unwrap().proper_init_value,
+            Some(Value::Bool(true))
+        );
+        assert_eq!(
+            node.find_port("FlagArray").unwrap().proper_init_value,
+            Some(Value::Array(vec![Value::Bool(false), Value::Bool(true)]))
+        );
+
+        let emitted = Writer::new().write_str(&node).unwrap();
+        assert!(emitted.contains("P\"FlagFalse\"b:=false\n"));
+        assert!(emitted.contains("P\"FlagTrue\"b:=true\n"));
+        assert!(emitted.contains("P\"FlagArray\"b[2]:={false, true}\n"));
+        assert!(emitted.contains("P\"RecFlag\"{\"Active\"b\"Count\"C}:={true, 5}\n"));
+        assert_eq!(parser.parse_str(&emitted).unwrap(), node);
+
+        // Boolean literal must be rejected on integer, byte, char, and string ports.
+        for bad in [
+            "APX/1.3\nN\"Bad\"\nP\"U\"C:=true\n",
+            "APX/1.3\nN\"Bad\"\nP\"I\"s:=false\n",
+            "APX/1.3\nN\"Bad\"\nP\"B\"B:=true\n",
+            "APX/1.3\nN\"Bad\"\nP\"Arr\"C[2]:={true, 0}\n",
+            "APX/1.3\nN\"Bad\"\nP\"Str\"A[8]:=false\n",
+        ] {
+            let err = parser.parse_str(bad).unwrap_err();
+            assert_eq!(
+                err.error_code(),
+                Some(ErrorCode::ValueType),
+                "expected ValueType error for: {bad}"
+            );
+        }
     }
 }

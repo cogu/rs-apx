@@ -10,10 +10,12 @@
 pub mod client;
 pub mod error;
 pub mod model;
+pub mod monitor;
 pub mod numheader;
 pub mod parser;
 pub mod remotefile;
 pub mod runtime;
+pub mod sha256;
 pub mod transport;
 pub mod value;
 pub mod vm;
@@ -28,7 +30,7 @@ pub use model::{
 pub use numheader::NumHeaderFormat;
 pub use parser::{AttributeParser, NodeParser, SignatureParser};
 pub use transport::ReconnectConfig;
-pub use value::Value;
+pub use value::{FromApxValue, RawBytes, RecordBuilder, RecordReader, ToApxValue, Value};
 pub use writer::Writer;
 
 /// Direction of an APX port on a node.

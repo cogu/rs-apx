@@ -210,6 +210,7 @@ fn parse_initializer_value(cursor: &mut Cursor<'_>) -> Result<Value> {
             }
         }
         Some('"') => Ok(Value::String(parse_json_string_literal(cursor)?)),
+        Some('t') | Some('f') => parse_boolean_literal(cursor),
         Some('-') | Some('0'..='9') => parse_integer_value(cursor),
         Some(ch) => Err(ApxError::parse(
             ErrorCode::Parse,
@@ -220,6 +221,33 @@ fn parse_initializer_value(cursor: &mut Cursor<'_>) -> Result<Value> {
             "unexpected end of initializer",
         )),
     }
+}
+
+fn parse_boolean_literal(cursor: &mut Cursor<'_>) -> Result<Value> {
+    let remaining = cursor.remaining();
+    if let Some(after) = remaining.strip_prefix("true")
+        && !after.starts_with(is_ident_continue)
+    {
+        cursor.eat_str("true");
+        return Ok(Value::Bool(true));
+    }
+    if let Some(after) = remaining.strip_prefix("false")
+        && !after.starts_with(is_ident_continue)
+    {
+        cursor.eat_str("false");
+        return Ok(Value::Bool(false));
+    }
+    Err(ApxError::parse(
+        ErrorCode::Parse,
+        format!(
+            "invalid boolean literal starting at '{}'",
+            cursor.remaining()
+        ),
+    ))
+}
+
+const fn is_ident_continue(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
 }
 
 fn parse_value_table(cursor: &mut Cursor<'_>) -> Result<ValueTable> {
@@ -412,6 +440,29 @@ mod tests {
             p.parse_initializer("{1, 2").unwrap_err().error_code(),
             Some(ErrorCode::UnmatchedBrace)
         );
+    }
+
+    #[test]
+    fn parses_boolean_initializer_literals_and_rejects_malformed() {
+        let p = AttributeParser::new();
+
+        assert_eq!(p.parse_initializer("false").unwrap(), Value::Bool(false));
+        assert_eq!(p.parse_initializer("true").unwrap(), Value::Bool(true));
+        assert_eq!(
+            p.parse_initializer("{false, true, 0}").unwrap(),
+            Value::Array(vec![Value::Bool(false), Value::Bool(true), Value::Int(0)])
+        );
+
+        let attr = p.parse_port_attributes("=false, P").unwrap();
+        assert_eq!(attr.init_value, Some(Value::Bool(false)));
+        assert!(attr.is_parameter);
+
+        // Case-sensitive and whole-token matching (matches APX IDL v1.3 / c-apx)
+        assert!(p.parse_initializer("TRUE").is_err());
+        assert!(p.parse_initializer("FALSE").is_err());
+        assert!(p.parse_initializer("True").is_err());
+        assert!(p.parse_initializer("truefoo").is_err());
+        assert!(p.parse_initializer("false_1").is_err());
     }
 
     #[test]

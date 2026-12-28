@@ -45,6 +45,10 @@ pub struct PortInstance {
     pub unpack_program: Vec<u8>,
     pub is_dynamic: bool,
     pub is_queued: bool,
+    /// Queue capacity (`Q[n]`) when `is_queued == true`, otherwise `0`.
+    pub queue_length: u32,
+    /// Serialized byte size of one element when `is_queued == true`, otherwise `data_size`.
+    pub element_size: usize,
 }
 
 impl PortInstance {
@@ -109,14 +113,18 @@ impl NodeInstance {
             require_ports.len(),
         );
 
-        // Populate initial port values into `.out` and `.in`.
+        // Populate initial port values into `.out` and `.in` (queued ports start empty with count = 0).
         for (inst, model_port) in provide_ports.iter().zip(model_node.provide_ports.iter()) {
-            if let Some(init_val) = &model_port.proper_init_value {
+            if !inst.is_queued
+                && let Some(init_val) = &model_port.proper_init_value
+            {
                 node_data.write_provide_port(inst, init_val)?;
             }
         }
         for (inst, model_port) in require_ports.iter().zip(model_node.require_ports.iter()) {
-            if let Some(init_val) = &model_port.proper_init_value {
+            if !inst.is_queued
+                && let Some(init_val) = &model_port.proper_init_value
+            {
                 node_data.init_require_port(inst, init_val)?;
             }
         }
@@ -441,6 +449,67 @@ impl NodeInstance {
         Ok(packed)
     }
 
+    /// Appends one element to a queued provide port (`Q[n]`) and queues a delta write if open.
+    pub fn push_queued_port(
+        &self,
+        port_name: &str,
+        value: &Value,
+        file_manager: Option<&mut FileManager>,
+    ) -> Result<Vec<u8>> {
+        let port = self.find_port(port_name).ok_or_else(|| {
+            ApxError::protocol(
+                ErrorCode::NotFound,
+                format!("port '{port_name}' not found in node '{}'", self.name()),
+            )
+        })?;
+        let packed = self.node_data.push_queued_provide_port(port, value)?;
+        if let (Some(fm), Some(out_addr)) = (file_manager, self.out_address) {
+            fm.write_local_file(out_addr, port.data_offset as u32, &packed)?;
+        }
+        Ok(packed)
+    }
+
+    /// Clears a queued provide port (`Q[n]`) and queues a delta write if open.
+    pub fn clear_queued_port(
+        &self,
+        port_name: &str,
+        file_manager: Option<&mut FileManager>,
+    ) -> Result<Vec<u8>> {
+        let port = self.find_port(port_name).ok_or_else(|| {
+            ApxError::protocol(
+                ErrorCode::NotFound,
+                format!("port '{port_name}' not found in node '{}'", self.name()),
+            )
+        })?;
+        let packed = self.node_data.clear_queued_provide_port(port)?;
+        if let (Some(fm), Some(out_addr)) = (file_manager, self.out_address) {
+            fm.write_local_file(out_addr, port.data_offset as u32, &packed)?;
+        }
+        Ok(packed)
+    }
+
+    /// Reads all queued elements from a queued provide or require port (`Q[n]`).
+    pub fn read_queued_port(&self, port_name: &str) -> Result<Vec<Value>> {
+        let port = self.find_port(port_name).ok_or_else(|| {
+            ApxError::protocol(
+                ErrorCode::NotFound,
+                format!("port '{port_name}' not found in node '{}'", self.name()),
+            )
+        })?;
+        self.node_data.read_queued_port(port)
+    }
+
+    /// Pops the oldest (FIFO) element from a queued port (`Q[n]`), returning `Ok(None)` if empty.
+    pub fn pop_queued_port(&self, port_name: &str) -> Result<Option<Value>> {
+        let port = self.find_port(port_name).ok_or_else(|| {
+            ApxError::protocol(
+                ErrorCode::NotFound,
+                format!("port '{port_name}' not found in node '{}'", self.name()),
+            )
+        })?;
+        self.node_data.pop_queued_port(port)
+    }
+
     /// Returns the current connection count for `port_name` from `.cout` or `.cin`.
     pub fn get_port_count(&self, port_name: &str) -> Result<u16> {
         let port = self.find_port(port_name).ok_or_else(|| {
@@ -485,6 +554,12 @@ fn compile_port_list(ports: &[Port]) -> Result<(Vec<PortInstance>, BytePortMap)>
             unpack_program,
             is_dynamic: header.is_dynamic,
             is_queued: header.is_queued,
+            queue_length: header.queue_length,
+            element_size: if header.is_queued {
+                header.element_size as usize
+            } else {
+                data_size
+            },
         });
         sizes.push(data_size);
         offset += data_size;

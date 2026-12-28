@@ -1023,4 +1023,40 @@ mod tests {
             Some(ErrorCode::BufferBoundary)
         );
     }
+
+    #[test]
+    fn rejects_bool_values_on_non_bool_types() {
+        let mut buf = [0u8; 8];
+        let b = Value::Bool(true);
+
+        let mut sr = Serializer::new(&mut buf);
+        sr.set_value(&b);
+        assert_eq!(
+            sr.pack_uint8(0, None).unwrap_err().error_code(),
+            Some(ErrorCode::ValueType)
+        );
+
+        let mut sr = Serializer::new(&mut buf);
+        sr.set_value(&b);
+        assert_eq!(
+            sr.pack_int32(0, None).unwrap_err().error_code(),
+            Some(ErrorCode::ValueType)
+        );
+
+        let mut sr = Serializer::new(&mut buf);
+        sr.set_value(&b);
+        assert_eq!(
+            sr.pack_byte(0, None).unwrap_err().error_code(),
+            Some(ErrorCode::ValueType)
+        );
+
+        let mut sr = Serializer::new(&mut buf);
+        sr.set_value(&b);
+        assert_eq!(
+            sr.pack_char8(8, Some(SizeType::UInt8))
+                .unwrap_err()
+                .error_code(),
+            Some(ErrorCode::ValueType)
+        );
+    }
 }

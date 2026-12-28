@@ -23,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `Node::finalize()` resolving `T[index]` and `T["ScopedName"]` references with cycle detection, effective element expansion, typed initial value derivation (including Latin-1/UTF-8 string validation), and canonical sorting with resolved index remapping.
 * **APX IDL v1.3 Parsers & Writer (`apx::parser`, `apx::writer`)**:
   * Hand-written `Cursor`-based lexical helpers (`Name`/`ScopedName` validation, quote-aware comment/colon splitting, RFC-8259 JSON string literals with UTF-16 surrogate pairs, decimal/hex integers, floats).
-  * `SignatureParser`, `AttributeParser`, and `NodeParser` supporting the full APX IDL v1.3 grammar.
-  * Canonical `APX/1.3` text `Writer` supporting named (`T["..."]`) and compact (`T[index]`) output with JSON string escaping and lossless round-tripping.
+  * `SignatureParser`, `AttributeParser`, and `NodeParser` supporting the full APX IDL v1.3 grammar, including `true` / `false` boolean initializers with strict type validation.
+  * Canonical `APX/1.3` text `Writer` supporting named (`T["..."]`) and compact (`T[index]`) output, `true`/`false` boolean formatting, JSON string escaping, and lossless round-tripping.
 * **Binary Serializer & Deserializer (`apx::vm::serializer`, `apx::vm::deserializer`)**:
   * `WriteBuffer` and `ReadBuffer` with deterministic `padded_next` slot advancement for dynamic arrays and dynamic strings.
   * Stack-based `Serializer` (borrowing `&Value` without cloning) and `Deserializer` supporting all signed/unsigned little-endian integers, `BOOL`, `BYTE`, Latin-1 (`a`) and UTF-8 (`A`) fixed/dynamic strings, fixed/dynamic arrays, nested records, arrays of records (`array_next`), and signed/unsigned range limit checks.
@@ -44,3 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `Transport` trait, `ReconnectConfig`, deterministic in-memory `TestConnection`, and `std`-based `TcpConnection` / `UnixConnection` (`try_clone()` reader/writer threads with `Shutdown::Both` teardown and backoff auto-reconnect).
   * Thread-safe `Client` (disconnect-on-drop) and cloneable `ClientHandle` with `read`/`read_as`/`write`, `wait_connected`, `wait_for_port`, and deadlock-free O(1) port-ID callbacks (`on_port`, `on_port_count`, `on_data`, `on_connected`, `on_disconnected`, `on_error`).
   * Runnable `examples/simple_client.rs` and live `tests/apx_server_interop.rs` integration tests verified against `apx-server` over TCP and UNIX domain sockets (including reconnect recovery).
+* **Typed Struct Mapping (`apx::value`, `apx::client`)**:
+  * `ToApxValue`, `FromApxValue`, `RecordBuilder`, `RecordReader`, and `RawBytes` for mapping custom Rust `struct`s directly to/from APX values via `Client::write_typed` and `Client::read_typed`.
+* **Queued Ports (`apx::runtime`, `apx::client`)**:
+  * Runtime `Q[n]` (`QUEUED_DATA`) buffer operations (`push_queued`, `read_queued`, `pop_queued`, `clear_queue`) with `ErrorCode::QueueFull` bounds checking across `NodeData`, `NodeInstance`, `Client`, and `ClientHandle`.
+* **RemoteFile `FileStream` & SHA-256 Digests (`apx::remotefile`, `apx::sha256`)**:
+  * FIPS 180-4 SHA-256 implementation (`apx::sha256`) and `FileInfo::with_sha256` / `FileInfo::with_sha256_digest` (`DigestType = 2`).
+  * `FileStream` protocol commands (`RMF_CMD_STREAM_OPEN`, `RMF_CMD_STREAM_OPEN_RSP`, `RMF_CMD_STREAM_WINDOW_UPDATE`, `RMF_CMD_STREAM_ABORT`) with block-preserving fragment reassembly and cumulative credit-based flow control in `FileManager`.
+* **Server Monitor & Event Log Decoders (`apx::monitor`)**:
+  * Wire codecs for `apx.diag.v1.*` diagnostic requests, responses, and port-value notifications.
+  * Decoders for `server.log` structured event streams and `.apxlog` v1.0 capture container `ApxLogReader` / `ApxLogWriter`.
+* **CLI Utilities (`src/bin/`)**:
+  * `apx-size` for computing `.apx`, `.in`, `.out`, `.cin`, and `.cout` virtual-file byte sizes (text or `--json`).
+  * `apx-transform` for offline APX IDL v1.3 transformations (`normalize`, `compact`, and `mirror`).

@@ -3,6 +3,7 @@
 
 use std::sync::Mutex;
 
+use crate::SizeType;
 use crate::error::{ApxError, ErrorCode, Result};
 use crate::runtime::node_instance::PortInstance;
 use crate::value::Value;
@@ -85,6 +86,10 @@ impl NodeData {
 
     /// Packs `value` into a zero-initialized scratch slice of `port.data_size` bytes
     /// and writes it into `.out`, returning the packed bytes.
+    ///
+    /// For queued provide ports (`Q[n]`), `value` must be a [`Value::Array`] of at most
+    /// `port.queue_length` elements; use [`Self::push_queued_provide_port`] to append a
+    /// single element incrementally.
     pub fn write_provide_port(&self, port: &PortInstance, value: &Value) -> Result<Vec<u8>> {
         if !port.is_provide() {
             return Err(ApxError::protocol(
@@ -93,7 +98,26 @@ impl NodeData {
             ));
         }
         let mut scratch = vec![0u8; port.data_size];
-        self.vm.pack(&port.pack_program, value, &mut scratch)?;
+        if port.is_queued {
+            let items = value.as_array().ok_or_else(|| ApxError::ValueType {
+                expected: "array",
+                actual: value.type_name(),
+            })?;
+            if items.len() > port.queue_length as usize {
+                return Err(ApxError::Code(ErrorCode::QueueFull));
+            }
+            let st = SizeType::from_max_len(port.queue_length);
+            let prefix = st.byte_size();
+            write_queue_count(&mut scratch[..prefix], st, items.len() as u32);
+            for (i, item) in items.iter().enumerate() {
+                let start = prefix + i * port.element_size;
+                let end = start + port.element_size;
+                self.vm
+                    .pack(&port.pack_program, item, &mut scratch[start..end])?;
+            }
+        } else {
+            self.vm.pack(&port.pack_program, value, &mut scratch)?;
+        }
         let end = port.data_offset + port.data_size;
         let mut bufs = self.lock_buffers();
         if end > bufs.out_buf.len() {
@@ -104,6 +128,170 @@ impl NodeData {
         }
         bufs.out_buf[port.data_offset..end].copy_from_slice(&scratch);
         Ok(scratch)
+    }
+
+    /// Appends one element to a queued provide port (`Q[n]`) in `.out`, returning the
+    /// updated port buffer slice ready to transmit.
+    pub fn push_queued_provide_port(&self, port: &PortInstance, value: &Value) -> Result<Vec<u8>> {
+        if !port.is_provide() {
+            return Err(ApxError::protocol(
+                ErrorCode::InvalidWrite,
+                format!("cannot push queued data to require port '{}'", port.name),
+            ));
+        }
+        if !port.is_queued || port.queue_length == 0 || port.element_size == 0 {
+            return Err(ApxError::protocol(
+                ErrorCode::InvalidArgument,
+                format!("port '{}' is not a queued port", port.name),
+            ));
+        }
+        let mut elem_buf = vec![0u8; port.element_size];
+        self.vm.pack(&port.pack_program, value, &mut elem_buf)?;
+
+        let st = SizeType::from_max_len(port.queue_length);
+        let prefix = st.byte_size();
+        let end = port.data_offset + port.data_size;
+        let mut bufs = self.lock_buffers();
+        if end > bufs.out_buf.len() {
+            return Err(ApxError::BufferBoundary {
+                needed: port.data_size,
+                remaining: bufs.out_buf.len().saturating_sub(port.data_offset),
+            });
+        }
+        let slot_slice = &mut bufs.out_buf[port.data_offset..end];
+        let cur_len = read_queue_count(&slot_slice[..prefix], st);
+        if cur_len >= port.queue_length {
+            return Err(ApxError::Code(ErrorCode::QueueFull));
+        }
+        let elem_start = prefix + (cur_len as usize) * port.element_size;
+        let elem_end = elem_start + port.element_size;
+        slot_slice[elem_start..elem_end].copy_from_slice(&elem_buf);
+        write_queue_count(&mut slot_slice[..prefix], st, cur_len + 1);
+        Ok(slot_slice.to_vec())
+    }
+
+    /// Clears a queued provide port (`Q[n]`) in `.out` (sets count to `0` and zeroes
+    /// element slots), returning the updated port buffer slice ready to transmit.
+    pub fn clear_queued_provide_port(&self, port: &PortInstance) -> Result<Vec<u8>> {
+        if !port.is_provide() {
+            return Err(ApxError::protocol(
+                ErrorCode::InvalidWrite,
+                format!("cannot clear require port '{}'", port.name),
+            ));
+        }
+        if !port.is_queued {
+            return Err(ApxError::protocol(
+                ErrorCode::InvalidArgument,
+                format!("port '{}' is not a queued port", port.name),
+            ));
+        }
+        let end = port.data_offset + port.data_size;
+        let mut bufs = self.lock_buffers();
+        if end > bufs.out_buf.len() {
+            return Err(ApxError::BufferBoundary {
+                needed: port.data_size,
+                remaining: bufs.out_buf.len().saturating_sub(port.data_offset),
+            });
+        }
+        bufs.out_buf[port.data_offset..end].fill(0);
+        Ok(bufs.out_buf[port.data_offset..end].to_vec())
+    }
+
+    /// Reads and unpacks all currently queued elements from a queued provide or require port.
+    pub fn read_queued_port(&self, port: &PortInstance) -> Result<Vec<Value>> {
+        if !port.is_queued || port.element_size == 0 {
+            return Err(ApxError::protocol(
+                ErrorCode::InvalidArgument,
+                format!("port '{}' is not a queued port", port.name),
+            ));
+        }
+        let end = port.data_offset + port.data_size;
+        let raw = {
+            let bufs = self.lock_buffers();
+            let src = if port.is_provide() {
+                &bufs.out_buf
+            } else {
+                &bufs.in_buf
+            };
+            if end > src.len() {
+                return Err(ApxError::BufferBoundary {
+                    needed: port.data_size,
+                    remaining: src.len().saturating_sub(port.data_offset),
+                });
+            }
+            src[port.data_offset..end].to_vec()
+        };
+
+        let st = SizeType::from_max_len(port.queue_length);
+        let prefix = st.byte_size();
+        let count = read_queue_count(&raw[..prefix], st);
+        if count > port.queue_length {
+            return Err(ApxError::ValueLength {
+                expected: port.queue_length as usize,
+                actual: count as usize,
+            });
+        }
+        let mut out = Vec::with_capacity(count as usize);
+        for i in 0..count as usize {
+            let start = prefix + i * port.element_size;
+            let stop = start + port.element_size;
+            out.push(self.vm.unpack(&port.unpack_program, &raw[start..stop])?);
+        }
+        Ok(out)
+    }
+
+    /// Pops and unpacks the oldest (FIFO) element from a queued port, shifting remaining
+    /// queued entries forward by one slot. Returns `Ok(None)` when the queue is empty.
+    pub fn pop_queued_port(&self, port: &PortInstance) -> Result<Option<Value>> {
+        if !port.is_queued || port.element_size == 0 {
+            return Err(ApxError::protocol(
+                ErrorCode::InvalidArgument,
+                format!("port '{}' is not a queued port", port.name),
+            ));
+        }
+        let st = SizeType::from_max_len(port.queue_length);
+        let prefix = st.byte_size();
+        let end = port.data_offset + port.data_size;
+
+        let popped_raw = {
+            let mut bufs = self.lock_buffers();
+            let buf = if port.is_provide() {
+                &mut bufs.out_buf
+            } else {
+                &mut bufs.in_buf
+            };
+            if end > buf.len() {
+                return Err(ApxError::BufferBoundary {
+                    needed: port.data_size,
+                    remaining: buf.len().saturating_sub(port.data_offset),
+                });
+            }
+            let slot = &mut buf[port.data_offset..end];
+            let count = read_queue_count(&slot[..prefix], st);
+            if count == 0 {
+                return Ok(None);
+            }
+            if count > port.queue_length {
+                return Err(ApxError::ValueLength {
+                    expected: port.queue_length as usize,
+                    actual: count as usize,
+                });
+            }
+            let first = slot[prefix..prefix + port.element_size].to_vec();
+            let remaining = (count - 1) as usize;
+            if remaining > 0 {
+                let src_start = prefix + port.element_size;
+                let src_end = src_start + remaining * port.element_size;
+                slot.copy_within(src_start..src_end, prefix);
+            }
+            let tail_start = prefix + remaining * port.element_size;
+            let tail_end = tail_start + port.element_size;
+            slot[tail_start..tail_end].fill(0);
+            write_queue_count(&mut slot[..prefix], st, count - 1);
+            first
+        };
+
+        Ok(Some(self.vm.unpack(&port.unpack_program, &popped_raw)?))
     }
 
     /// Packs an initial `value` into `.in` for a require port before server data arrives.
@@ -132,7 +320,12 @@ impl NodeData {
     }
 
     /// Reads and unpacks the current [`Value`] of a provide or require port.
+    ///
+    /// For queued ports (`Q[n]`), returns a [`Value::Array`] of all currently queued items.
     pub fn read_port(&self, port: &PortInstance) -> Result<Value> {
+        if port.is_queued {
+            return Ok(Value::Array(self.read_queued_port(port)?));
+        }
         let end = port.data_offset + port.data_size;
         let raw = {
             let bufs = self.lock_buffers();
@@ -228,6 +421,22 @@ impl NodeData {
             bufs.cin_buf[off],
             bufs.cin_buf[off + 1],
         ]))
+    }
+}
+
+fn read_queue_count(prefix: &[u8], size_type: SizeType) -> u32 {
+    match size_type {
+        SizeType::UInt8 => u32::from(prefix[0]),
+        SizeType::UInt16 => u32::from(u16::from_le_bytes([prefix[0], prefix[1]])),
+        SizeType::UInt32 => u32::from_le_bytes([prefix[0], prefix[1], prefix[2], prefix[3]]),
+    }
+}
+
+fn write_queue_count(prefix: &mut [u8], size_type: SizeType, count: u32) {
+    match size_type {
+        SizeType::UInt8 => prefix[0] = count as u8,
+        SizeType::UInt16 => prefix[..2].copy_from_slice(&(count as u16).to_le_bytes()),
+        SizeType::UInt32 => prefix[..4].copy_from_slice(&count.to_le_bytes()),
     }
 }
 
