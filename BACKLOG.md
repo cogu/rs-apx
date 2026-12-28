@@ -245,21 +245,21 @@ Implement the transport-agnostic framing and virtual memory synchronization laye
 
 ---
 
-# Phase 5 — Node Runtime (`v0.1.0-alpha.6`)
+# Phase 5 — Node Runtime (`v0.1.0-alpha.6`) (Completed)
 
 Bind compiled APX nodes and VM programs to RemoteFile virtual files.
 
-* [ ] **Byte-to-Port Offset Map (`src/runtime/byte_port_map.rs`)**:
+* [x] **Byte-to-Port Offset Map (`src/runtime/byte_port_map.rs`)**:
   * Implement `BytePortMap` with `offset_of(port_id)`, `size_of(port_id)`, `lookup(offset)`, and `lookup_range(offset, size)` using `slice::partition_point` (`O(log n)`).
-* [ ] **Node Data Buffers (`src/runtime/node_data.rs`)**:
+* [x] **Node Data Buffers (`src/runtime/node_data.rs`)**:
   * Manage `.apx`, `.out`, `.in`, `.cout`, and `.cin` byte buffers under `Mutex`.
   * Pack provide-port values into `.out` and unpack provide/require-port values via `VirtualMachine`.
   * Apply incoming `.in` slice writes and return affected require port IDs.
   * Apply incoming `.cout` / `.cin` writes (2-byte LE `u16` per port), computing `(port_id, new_count)` diffs and supporting reset-to-zero on disconnect.
-* [ ] **NodeInstance & PortInstance (`src/runtime/node_instance.rs`)**:
+* [x] **NodeInstance & PortInstance (`src/runtime/node_instance.rs`)**:
   * Compile all provide and require ports on attachment, calculate offsets via `BytePortMap`, generate canonical `APX/1.3` `.apx` bytes via `Writer`, and populate initial `.out`/`.in` values.
   * Register local `.apx` and `.out` files with `FileManager`, send initial snapshots when opened by the server, and automatically open remote `<Node>.in`, `<Node>.cout`, and `<Node>.cin` files when published by the server.
-* [ ] **NodeManager (`src/runtime/node_manager.rs`)**:
+* [x] **NodeManager (`src/runtime/node_manager.rs`)**:
   * Manage one or more attached `NodeInstance`s, enforce unique node names, and route server-published remote files to the matching node by `<NodeName>.<ext>` stem.
 
 ---

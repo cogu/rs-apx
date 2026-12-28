@@ -12,6 +12,7 @@ pub mod model;
 pub mod numheader;
 pub mod parser;
 pub mod remotefile;
+pub mod runtime;
 pub mod value;
 pub mod vm;
 pub mod writer;

@@ -36,3 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   * `NumHeaderFormat`, `encode16`/`decode16` (including `32,768..=32,895` range extension), and `encode32`/`decode32` streaming frame codecs.
   * `RMFP/1.1` wire codecs (`Greeting` with `Message-Size` / `NumHeader-Format`, 2/4-byte `AddressHeader`, `FileInfo`, and all core control commands including `AcceptHeader`, `Nack`, `PublishFile`, `RevokeFile`, `OpenFile`, `CloseFile`, `Heartbeat`, and `Ping`).
   * `File`, region-aligned `BTreeMap`-backed `FileMap`, and Sans-I/O `FileManager` state machine with chunked fragmentation, `MORE_BIT` reassembly, normative Control/Data Area enforcement, and structured `FileManagerEvent` output.
+* **Node Runtime (`apx::runtime`)**:
+  * `O(log n)` `BytePortMap` for packed `.out`/`.in` byte-offset and range-to-port-ID lookup.
+  * Thread-safe `NodeData` owning `.apx`, `.out`, `.in`, `.cout`, and `.cin` buffers with VM pack/unpack and `u16` LE connection-count diffing/reset.
+  * `PortInstance`, `NodeInstance`, and `NodeManager` compiling ports, initializing buffers, publishing local files, auto-opening remote `.in`/`.cout`/`.cin` files, and producing structured `NodeEvent` updates.
